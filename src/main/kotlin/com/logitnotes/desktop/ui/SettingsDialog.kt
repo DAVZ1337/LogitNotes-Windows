@@ -67,6 +67,10 @@ fun SettingsDialog(state: AppState, onClose: () -> Unit) {
                         ?.let { scope.launch { state.exportMarkdown(it) } }
                 }, enabled = !state.busy) { Text(S.EXPORT_MARKDOWN()) }
                 state.message?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+                Text(
+                    "LogitNotes · © 2026 DAVZ1337 · GPL-3.0", Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall
+                )
             }
         },
         confirmButton = { TextButton(onClose) { Text(S.CLOSE()) } }

@@ -39,6 +39,7 @@ compose.desktop {
             packageVersion = project.version.toString()
             description = "Private, encrypted, offline notes"
             vendor = "LogitNotes"
+            copyright = "Copyright (C) 2026 DAVZ1337. GPL-3.0"
             modules("jdk.localedata") // dates in languages other than English
             licenseFile.set(project.file("LICENSE"))
             windows {

@@ -49,3 +49,9 @@ Hace falta JDK 17.
 El instalador queda en `build\compose\binaries\main\exe`.
 
 El diseño y el formato de los archivos están en [docs/superpowers/specs](docs/superpowers/specs/2026-12-29-logitnotes-windows-design.md).
+
+## Licencia
+
+Copyright (C) 2026 DAVZ1337
+
+LogitNotes para Windows es software libre bajo la [Licencia Pública General de GNU, versión 3](LICENSE) (GPL-3.0). Puedes usarlo, estudiarlo, modificarlo y compartirlo, pero si distribuyes una versión modificada tienes que publicar su código con esta misma licencia. Se ofrece sin ninguna garantía.
