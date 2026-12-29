@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -13,6 +14,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -q "^version = \"${GITHUB_REF_NAME#v}\"" build.gradle.kts
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -20,9 +25,47 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and build the installer
         shell: bash
-        run: ./gradlew test packageExe
+        run: ./gradlew test createDistributable packageExe
+      - name: Build the Microsoft Store package
+        shell: pwsh
+        run: packaging/store/msix.ps1
+        env:
+          STORE_IDENTITY: ${{ vars.STORE_IDENTITY }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+      - name: Test the Microsoft Store package
+        if: vars.STORE_IDENTITY == ''
+        shell: powershell
+        run: packaging/store/test.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: LogitNotes-Windows
           path: build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Microsoft-Store
+          path: build/msix/*.msix
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LogitNotes-Windows
+          path: files
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files
+          sha256sum *.exe | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe SHA256SUMS.txt --verify-tag \
+            --title "LogitNotes para Windows ${GITHUB_REF_NAME#v}" --notes-file ../packaging/release-notes.md
