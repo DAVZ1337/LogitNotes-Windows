@@ -1,0 +1,109 @@
+package com.logitnotes.desktop.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.util.Locale
+
+enum class Language(val code: String, val label: String) {
+    ES("es", "Español"), EN("en", "English"), FR("fr", "Français"),
+    DE("de", "Deutsch"), PT("pt", "Português"), IT("it", "Italiano");
+
+    companion object {
+        /** An empty or unknown code means the language of Windows, or English if it is not available. */
+        fun from(code: String): Language =
+            entries.firstOrNull { it.code == code }
+                ?: entries.firstOrNull { it.code == Locale.getDefault().language }
+                ?: EN
+    }
+}
+
+var currentLanguage by mutableStateOf(Language.from(""))
+
+/** Texts in the order of [Language]. */
+enum class S(private vararg val texts: String) {
+    NEW_VAULT("Crea tu bóveda", "Create your vault", "Créez votre coffre", "Tresor erstellen", "Crie o seu cofre", "Crea la tua cassaforte"),
+    SETUP_HINT("Elige una contraseña de al menos 8 caracteres. Si la olvidas, nadie podrá recuperar tus notas.", "Choose a password of at least 8 characters. If you forget it, nobody can recover your notes.", "Choisissez un mot de passe d'au moins 8 caractères. Si vous l'oubliez, personne ne pourra récupérer vos notes.", "Wähle ein Passwort mit mindestens 8 Zeichen. Wenn du es vergisst, kann niemand deine Notizen wiederherstellen.", "Escolha uma palavra-passe com pelo menos 8 caracteres. Se a esquecer, ninguém poderá recuperar as suas notas.", "Scegli una password di almeno 8 caratteri. Se la dimentichi, nessuno potrà recuperare le tue note."),
+    WELCOME_BACK("Bóveda bloqueada", "Vault locked", "Coffre verrouillé", "Tresor gesperrt", "Cofre bloqueado", "Cassaforte bloccata"),
+    PASSWORD("Contraseña", "Password", "Mot de passe", "Passwort", "Palavra-passe", "Password"),
+    REPEAT_PASSWORD("Repite la contraseña", "Repeat password", "Répétez le mot de passe", "Passwort wiederholen", "Repita a palavra-passe", "Ripeti la password"),
+    CREATE("Crear", "Create", "Créer", "Erstellen", "Criar", "Crea"),
+    UNLOCK("Desbloquear", "Unlock", "Déverrouiller", "Entsperren", "Desbloquear", "Sblocca"),
+    WRONG_PASSWORD("Contraseña incorrecta", "Wrong password", "Mot de passe incorrect", "Falsches Passwort", "Palavra-passe incorreta", "Password errata"),
+    PASSWORD_SHORT("Usa al menos 8 caracteres", "Use at least 8 characters", "Utilisez au moins 8 caractères", "Mindestens 8 Zeichen verwenden", "Use pelo menos 8 caracteres", "Usa almeno 8 caratteri"),
+    PASSWORD_MISMATCH("Las contraseñas no coinciden", "Passwords do not match", "Les mots de passe ne correspondent pas", "Passwörter stimmen nicht überein", "As palavras-passe não coincidem", "Le password non corrispondono"),
+    SHOW_PASSWORD("Mostrar contraseña", "Show password", "Afficher le mot de passe", "Passwort anzeigen", "Mostrar palavra-passe", "Mostra password"),
+    ALL_NOTES("Todas las notas", "All notes", "Toutes les notes", "Alle Notizen", "Todas as notas", "Tutte le note"),
+    PINNED("Fijadas", "Pinned", "Épinglées", "Angeheftet", "Fixadas", "Fissate"),
+    TRASH("Papelera", "Trash", "Corbeille", "Papierkorb", "Lixo", "Cestino"),
+    FOLDERS("Carpetas", "Folders", "Dossiers", "Ordner", "Pastas", "Cartelle"),
+    TAGS("Etiquetas", "Tags", "Étiquettes", "Tags", "Etiquetas", "Etichette"),
+    NEW_FOLDER("Nueva carpeta", "New folder", "Nouveau dossier", "Neuer Ordner", "Nova pasta", "Nuova cartella"),
+    RENAME("Renombrar", "Rename", "Renommer", "Umbenennen", "Mudar o nome", "Rinomina"),
+    DELETE_FOLDER("Eliminar carpeta (conserva las notas)", "Delete folder (keeps its notes)", "Supprimer le dossier (garde les notes)", "Ordner löschen (Notizen bleiben)", "Eliminar pasta (mantém as notas)", "Elimina cartella (mantiene le note)"),
+    NAME("Nombre", "Name", "Nom", "Name", "Nome", "Nome"),
+    NEW_NOTE("Nueva nota", "New note", "Nouvelle note", "Neue Notiz", "Nova nota", "Nuova nota"),
+    SEARCH("Buscar", "Search", "Rechercher", "Suchen", "Procurar", "Cerca"),
+    CLEAR("Borrar búsqueda", "Clear search", "Effacer la recherche", "Suche löschen", "Limpar pesquisa", "Cancella ricerca"),
+    NO_NOTES("No hay notas aquí", "No notes here", "Aucune note ici", "Keine Notizen", "Não há notas aqui", "Nessuna nota qui"),
+    NO_RESULTS("Sin resultados", "No results", "Aucun résultat", "Keine Ergebnisse", "Sem resultados", "Nessun risultato"),
+    PICK_NOTE("Elige una nota o crea una con Ctrl+N", "Pick a note or create one with Ctrl+N", "Choisissez une note ou créez-en une avec Ctrl+N", "Wähle eine Notiz oder erstelle eine mit Strg+N", "Escolha uma nota ou crie uma com Ctrl+N", "Scegli una nota o creane una con Ctrl+N"),
+    UNTITLED("Sin título", "Untitled", "Sans titre", "Ohne Titel", "Sem título", "Senza titolo"),
+    TITLE("Título", "Title", "Titre", "Titel", "Título", "Titolo"),
+    WRITE_HERE("Escribe en Markdown…", "Write in Markdown…", "Écrivez en Markdown…", "In Markdown schreiben…", "Escreva em Markdown…", "Scrivi in Markdown…"),
+    ADD_TAG("Añadir etiqueta", "Add tag", "Ajouter une étiquette", "Tag hinzufügen", "Adicionar etiqueta", "Aggiungi etichetta"),
+    REMOVE("Quitar", "Remove", "Retirer", "Entfernen", "Remover", "Rimuovi"),
+    MOVE_TO_TRASH("Mover a la papelera", "Move to trash", "Mettre à la corbeille", "In den Papierkorb", "Mover para o lixo", "Sposta nel cestino"),
+    RESTORE("Restaurar", "Restore", "Restaurer", "Wiederherstellen", "Restaurar", "Ripristina"),
+    DELETE_FOREVER("Eliminar para siempre", "Delete forever", "Supprimer définitivement", "Endgültig löschen", "Eliminar para sempre", "Elimina per sempre"),
+    EMPTY_TRASH("Vaciar papelera", "Empty trash", "Vider la corbeille", "Papierkorb leeren", "Esvaziar lixo", "Svuota cestino"),
+    CANNOT_UNDO("Esta acción no se puede deshacer.", "This cannot be undone.", "Cette action est irréversible.", "Das kann nicht rückgängig gemacht werden.", "Esta ação não pode ser desfeita.", "Questa azione non può essere annullata."),
+    PIN("Fijar", "Pin", "Épingler", "Anheften", "Fixar", "Fissa"),
+    UNPIN("Dejar de fijar", "Unpin", "Désépingler", "Lösen", "Desafixar", "Non fissare"),
+    BOLD("Negrita (Ctrl+B)", "Bold (Ctrl+B)", "Gras (Ctrl+B)", "Fett (Strg+B)", "Negrito (Ctrl+B)", "Grassetto (Ctrl+B)"),
+    ITALIC("Cursiva (Ctrl+I)", "Italic (Ctrl+I)", "Italique (Ctrl+I)", "Kursiv (Strg+I)", "Itálico (Ctrl+I)", "Corsivo (Ctrl+I)"),
+    HEADING("Encabezado", "Heading", "Titre", "Überschrift", "Cabeçalho", "Intestazione"),
+    LIST("Lista", "List", "Liste", "Liste", "Lista", "Elenco"),
+    CHECKLIST("Lista de tareas", "Checklist", "Liste de tâches", "Checkliste", "Lista de tarefas", "Lista di attività"),
+    QUOTE("Cita", "Quote", "Citation", "Zitat", "Citação", "Citazione"),
+    CODE("Código", "Code", "Code", "Code", "Código", "Codice"),
+    ATTACH("Adjuntar archivo", "Attach file", "Joindre un fichier", "Datei anhängen", "Anexar ficheiro", "Allega file"),
+    SAVE_AS("Guardar como…", "Save as…", "Enregistrer sous…", "Speichern unter…", "Guardar como…", "Salva con nome…"),
+    CHANGE_VIEW("Cambiar vista (Ctrl+E)", "Change view (Ctrl+E)", "Changer de vue (Ctrl+E)", "Ansicht wechseln (Strg+E)", "Mudar vista (Ctrl+E)", "Cambia vista (Ctrl+E)"),
+    LOCK("Bloquear (Ctrl+L)", "Lock (Ctrl+L)", "Verrouiller (Ctrl+L)", "Sperren (Strg+L)", "Bloquear (Ctrl+L)", "Blocca (Ctrl+L)"),
+    SETTINGS("Ajustes", "Settings", "Réglages", "Einstellungen", "Definições", "Impostazioni"),
+    DARK_MODE("Modo oscuro", "Dark mode", "Mode sombre", "Dunkler Modus", "Modo escuro", "Modalità scura"),
+    LANGUAGE("Idioma", "Language", "Langue", "Sprache", "Idioma", "Lingua"),
+    AUTO_LOCK("Bloquear tras inactividad", "Lock when idle", "Verrouiller après inactivité", "Bei Inaktivität sperren", "Bloquear por inatividade", "Blocca per inattività"),
+    MINUTES("%d min", "%d min", "%d min", "%d Min.", "%d min", "%d min"),
+    NEVER("Nunca", "Never", "Jamais", "Nie", "Nunca", "Mai"),
+    CHANGE_PASSWORD("Cambiar contraseña", "Change password", "Changer le mot de passe", "Passwort ändern", "Alterar palavra-passe", "Cambia password"),
+    CURRENT_PASSWORD("Contraseña actual", "Current password", "Mot de passe actuel", "Aktuelles Passwort", "Palavra-passe atual", "Password attuale"),
+    NEW_PASSWORD("Contraseña nueva", "New password", "Nouveau mot de passe", "Neues Passwort", "Nova palavra-passe", "Nuova password"),
+    PASSWORD_CHANGED("Contraseña cambiada", "Password changed", "Mot de passe modifié", "Passwort geändert", "Palavra-passe alterada", "Password cambiata"),
+    COPIES("Copias e importación", "Backups and import", "Sauvegardes et import", "Backups und Import", "Cópias e importação", "Backup e importazione"),
+    EXPORT_BACKUP("Crear copia cifrada", "Create encrypted backup", "Créer une sauvegarde chiffrée", "Verschlüsseltes Backup erstellen", "Criar cópia encriptada", "Crea backup cifrato"),
+    IMPORT_BACKUP("Abrir copia cifrada", "Open encrypted backup", "Ouvrir une sauvegarde chiffrée", "Verschlüsseltes Backup öffnen", "Abrir cópia encriptada", "Apri backup cifrato"),
+    IMPORT_MARKDOWN("Importar .md o ZIP de Android", "Import .md or Android ZIP", "Importer .md ou ZIP Android", ".md oder Android-ZIP importieren", "Importar .md ou ZIP do Android", "Importa .md o ZIP di Android"),
+    EXPORT_MARKDOWN("Exportar a .md (sin cifrar)", "Export to .md (not encrypted)", "Exporter en .md (non chiffré)", "Als .md exportieren (unverschlüsselt)", "Exportar para .md (sem encriptação)", "Esporta in .md (non cifrato)"),
+    BACKUP_PASSWORD("Contraseña de la copia", "Backup password", "Mot de passe de la sauvegarde", "Backup-Passwort", "Palavra-passe da cópia", "Password del backup"),
+    EXPORT_DONE("Archivo guardado", "File saved", "Fichier enregistré", "Datei gespeichert", "Ficheiro guardado", "File salvato"),
+    IMPORT_DONE("Importación terminada: %d nuevas, %d actualizadas", "Import finished: %d new, %d updated", "Import terminé : %d nouvelles, %d mises à jour", "Import fertig: %d neu, %d aktualisiert", "Importação concluída: %d novas, %d atualizadas", "Importazione terminata: %d nuove, %d aggiornate"),
+    REPLACED_SUFFIX("(versión anterior)", "(previous version)", "(version précédente)", "(vorherige Version)", "(versão anterior)", "(versione precedente)"),
+    IMPORTED_ATTACHMENTS("Adjuntos importados", "Imported attachments", "Pièces jointes importées", "Importierte Anhänge", "Anexos importados", "Allegati importati"),
+    NOT_A_BACKUP("Ese archivo no es una copia de LogitNotes", "That file is not a LogitNotes backup", "Ce fichier n'est pas une sauvegarde LogitNotes", "Diese Datei ist kein LogitNotes-Backup", "Esse ficheiro não é uma cópia do LogitNotes", "Quel file non è un backup di LogitNotes"),
+    ATTACHMENT_TOO_LARGE("El archivo supera el máximo de 100 MB", "The file is over the 100 MB limit", "Le fichier dépasse la limite de 100 Mo", "Die Datei überschreitet 100 MB", "O ficheiro excede o máximo de 100 MB", "Il file supera il limite di 100 MB"),
+    UNREADABLE_NOTES("No se pudieron leer %d notas. Sus archivos siguen intactos.", "%d notes could not be read. Their files are untouched.", "%d notes n'ont pas pu être lues. Leurs fichiers sont intacts.", "%d Notizen konnten nicht gelesen werden. Ihre Dateien sind unverändert.", "Não foi possível ler %d notas. Os ficheiros continuam intactos.", "Impossibile leggere %d note. I file sono intatti."),
+    SAVE_FAILED("No se pudo guardar. Se volverá a intentar; no cierres la app.", "Could not save. It will retry; do not close the app.", "Échec de l'enregistrement. Nouvel essai en cours ; ne fermez pas l'app.", "Speichern fehlgeschlagen. Neuer Versuch folgt; App nicht schließen.", "Não foi possível guardar. Será tentado de novo; não feche a app.", "Salvataggio non riuscito. Si riproverà; non chiudere l'app."),
+    CLOSE_ANYWAY("Hay cambios sin guardar. ¿Cerrar y perderlos?", "There are unsaved changes. Close and lose them?", "Des modifications ne sont pas enregistrées. Fermer et les perdre ?", "Es gibt ungespeicherte Änderungen. Schließen und verwerfen?", "Há alterações por guardar. Fechar e perdê-las?", "Ci sono modifiche non salvate. Chiudere e perderle?"),
+    OPERATION_FAILED("No se pudo completar: %s", "Could not complete: %s", "Échec de l'opération : %s", "Fehlgeschlagen: %s", "Não foi possível concluir: %s", "Operazione non riuscita: %s"),
+    ALREADY_OPEN("LogitNotes ya está abierto.", "LogitNotes is already open.", "LogitNotes est déjà ouvert.", "LogitNotes ist bereits geöffnet.", "O LogitNotes já está aberto.", "LogitNotes è già aperto."),
+    ACCEPT("Aceptar", "OK", "OK", "OK", "OK", "OK"),
+    CANCEL("Cancelar", "Cancel", "Annuler", "Abbrechen", "Cancelar", "Annulla"),
+    CLOSE("Cerrar", "Close", "Fermer", "Schließen", "Fechar", "Chiudi");
+
+    operator fun invoke(vararg args: Any): String {
+        val text = texts[currentLanguage.ordinal]
+        return if (args.isEmpty()) text else text.format(*args)
+    }
+}
