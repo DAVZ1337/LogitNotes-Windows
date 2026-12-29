@@ -6,7 +6,7 @@ $data = "$env:APPDATA\LogitNotes"
 if (Test-Path $data) { throw "$data already exists" }
 reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1 | Out-Null
 Add-AppxPackage -Register "$layout\AppxManifest.xml"
-$package = Get-AppxPackage LogitNotes.Test
+$package = Get-AppxPackage LogitProject.LogitNotes
 Start-Process "shell:AppsFolder\$($package.PackageFamilyName)!LogitNotes"
 $limit = (Get-Date).AddSeconds(60)
 while (-not (Get-Process LogitNotes -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'LogitNotes')) {

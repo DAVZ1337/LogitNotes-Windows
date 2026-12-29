@@ -56,7 +56,7 @@ class ScreenTest {
     }
 
     @Test
-    fun `create a vault, write, search, lock and come back`() = runDesktopComposeUiTest(1240, 780) {
+    fun `create a vault, write, search, lock and come back`() = runDesktopComposeUiTest(1600, 900) {
         val state = AppState(VaultStore(dir), dir.resolve("settings.json"))
         state.changeSettings(state.settings.copy(language = "es"))
         val shell = Shell(state)

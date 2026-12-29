@@ -29,13 +29,7 @@ jobs:
       - name: Build the Microsoft Store package
         shell: pwsh
         run: packaging/store/msix.ps1
-        env:
-          STORE_IDENTITY: ${{ vars.STORE_IDENTITY }}
-          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
-          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
-          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
       - name: Test the Microsoft Store package
-        if: vars.STORE_IDENTITY == ''
         shell: powershell
         run: packaging/store/test.ps1
       - uses: actions/upload-artifact@v4

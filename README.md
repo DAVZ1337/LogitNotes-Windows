@@ -50,6 +50,10 @@ El instalador queda en `build\compose\binaries\main\exe`.
 
 El diseño y el formato de los archivos están en [docs/superpowers/specs](docs/superpowers/specs/2026-12-29-logitnotes-windows-design.md).
 
+## Privacidad
+
+La app no recopila ni envía datos. Lee la [política de privacidad](PRIVACY.md).
+
 ## Licencia
 
 Copyright (C) 2026 DAVZ1337

@@ -1,12 +1,13 @@
 # Builds the MSIX package for the Microsoft Store from the output of `gradlew createDistributable`.
-# The Store signs it. The identity values are in Partner Center, under "Product identity".
+# The Store signs it. The identity comes from Partner Center, under "Product identity".
 param(
-    [string]$Identity = $(if ($env:STORE_IDENTITY) { $env:STORE_IDENTITY } else { 'LogitNotes.Test' }),
-    [string]$Publisher = $(if ($env:STORE_PUBLISHER) { $env:STORE_PUBLISHER } else { 'CN=LogitNotes Test' }),
-    [string]$PublisherName = $(if ($env:STORE_PUBLISHER_NAME) { $env:STORE_PUBLISHER_NAME } else { 'LogitNotes' }),
-    [string]$DisplayName = $(if ($env:STORE_DISPLAY_NAME) { $env:STORE_DISPLAY_NAME } else { 'LogitNotes' }),
-    [string]$BuildDir = "$PSScriptRoot\..\..\build"
+    [string]$BuildDir = "$PSScriptRoot\..\..\build",
+    [string]$MakeAppx
 )
+$identity = 'LogitProject.LogitNotes'
+$publisher = 'CN=5F2824CA-DF8A-4C37-99C8-4C013D1C46EF'
+$publisherName = 'LogitProject'
+$displayName = 'LogitNotes'
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot\..\.."
 $version = [regex]::Match((Get-Content "$root\build.gradle.kts" -Raw), '(?m)^version = "([\d.]+)"').Groups[1].Value
@@ -34,7 +35,10 @@ foreach ($value in $values.GetEnumerator()) {
 }
 [IO.File]::WriteAllText("$layout\AppxManifest.xml", $manifest)
 
-$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1
-if (-not $makeappx) { throw 'makeappx.exe is missing. Install the Windows SDK.' }
-& $makeappx.FullName pack /o /d $layout /p "$BuildDir\msix\LogitNotes-$version.msix"
+if (-not $MakeAppx) {
+    $MakeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+        Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+}
+if (-not $MakeAppx) { throw 'makeappx.exe is missing. Install the Windows SDK.' }
+& $MakeAppx pack /o /d $layout /p "$BuildDir\msix\LogitNotes-$version.msix"
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed with code $LASTEXITCODE" }
