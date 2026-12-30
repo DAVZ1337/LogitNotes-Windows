@@ -12,7 +12,11 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.withKeyDown
 import com.logitnotes.desktop.core.VaultStore
 import com.logitnotes.desktop.ui.App
 import com.logitnotes.desktop.ui.AppState
+import com.logitnotes.desktop.ui.GraphScope
 import com.logitnotes.desktop.ui.Phase
 import com.logitnotes.desktop.ui.Shell
 import com.logitnotes.desktop.ui.ViewMode
@@ -53,6 +58,63 @@ class ScreenTest {
     private fun ComposeUiTest.shortcut(key: Key) {
         onAllNodes(isRoot()).onFirst().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(key) } }
         waitForIdle()
+    }
+
+    @Test
+    fun `link notes and walk the graph`() = runDesktopComposeUiTest(1600, 900) {
+        val state = AppState(VaultStore(dir), dir.resolve("settings.json"))
+        state.changeSettings(state.settings.copy(language = "es"))
+        val shell = Shell(state)
+        kotlinx.coroutines.runBlocking { state.setup("password-1") }
+        fun add(title: String, folder: String, content: String): String {
+            state.newNote()
+            val id = state.selectedId!!
+            state.edit(id) { it.copy(title = title, folder = folder, content = content) }
+            return id
+        }
+        val trip = add("Viaje a Lisboa", "Viajes", "Ver [[Presupuesto]], [[Lugares que visitar]] y [[Maleta]]. Falta [[Seguro]].")
+        add("Presupuesto", "Viajes", "Sale de [[Ahorros]]")
+        add("Lugares que visitar", "Viajes", "[[Alfama]] y [[Belém]]")
+        add("Maleta", "Viajes", "")
+        add("Alfama", "Viajes", "[[Belém]]")
+        add("Belém", "Viajes", "")
+        add("Ahorros", "Casa", "")
+        add("Matemáticas", "Estudios", "Repasar [[Física]]")
+        add("Física", "Estudios", "Fórmulas en [[Matemáticas]] y [[Química]]")
+        add("Química", "Estudios", "")
+        val loose = add("Lista de la compra", "Casa", "- [ ] Pan")
+        state.select(trip)
+        setContent { Box(Modifier.onPreviewKeyEvent(shell::onKey)) { App(state, shell, appIcon()) } }
+        picture("6-enlaces")
+
+        onNodeWithContentDescription("Enlazar otra nota").performClick()
+        picture("7-elegir-enlace")
+        onAllNodesWithText("Ahorros").onLast().performClick()
+        assertTrue("[[Ahorros]]" in state.selected!!.content)
+
+        shortcut(Key.G)
+        assertEquals(GraphScope.All, state.graphScope)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Grafo con 12 notas y 11 conexiones").fetchSemanticsNodes().isNotEmpty() }
+        picture("8-grafo")
+        onNodeWithText("Sin conexiones: 1").performClick()
+        picture("9-grafo-sueltas")
+        field("Buscar una nota").performTextInput("lisb")
+        onNodeWithText("Viaje a Lisboa").performClick()
+        state.changeSettings(state.settings.copy(dark = true))
+        picture("10-grafo-buscar-oscuro")
+
+        // A note without links is alone in the middle of its own graph
+        state.showGraph(GraphScope.Around(loose))
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Grafo con 1 notas y 0 conexiones").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        onNodeWithContentDescription("Grafo con 1 notas y 0 conexiones").performMouseInput { click(center) }
+        waitUntil { state.graphScope == null }
+        assertEquals(loose, state.selectedId)
+        state.showGraph(GraphScope.Around(trip))
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Conexiones de Viaje a Lisboa").fetchSemanticsNodes().isNotEmpty() }
+        mainClock.advanceTimeBy(500)
+        Thread.sleep(500)
+        picture("11-grafo-local")
     }
 
     @Test

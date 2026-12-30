@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.logitnotes.desktop.core.NOTE_LINK
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -132,6 +133,7 @@ fun plainPreview(text: String): String =
         .map {
             it.replace(Regex("""^\s*(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]]\s*)?)"""), "")
                 .replace(Regex("""\[([^\]]*)]\([^)]*\)"""), "$1")
+                .replace(NOTE_LINK) { link -> link.groupValues[3].ifBlank { link.groupValues[1] } }
                 .replace(Regex("""\*\*|~~|==|`|\|"""), "").trim()
         }
         .filter { it.isNotEmpty() }.joinToString(" ").take(140)
@@ -144,8 +146,11 @@ fun toggleTask(text: String, line: Int): String {
     return lines.joinToString("\n")
 }
 
-/** **bold**, *italic*, `code`, ~~strikethrough~~, ==highlight==, #tag and [link](url). */
-fun inlineMarkdown(text: String, colors: ColorScheme): AnnotatedString = buildAnnotatedString {
+/** What the links between notes do. */
+class NoteLinks(val exists: (String) -> Boolean, val open: (String) -> Unit)
+
+/** **bold**, *italic*, `code`, ~~strikethrough~~, ==highlight==, #tag, [[note]] and [link](url). */
+fun inlineMarkdown(text: String, colors: ColorScheme, notes: NoteLinks? = null): AnnotatedString = buildAnnotatedString {
     val link = SpanStyle(color = colors.tertiary, textDecoration = TextDecoration.Underline)
     val wrappers = listOf(
         "**" to SpanStyle(fontWeight = FontWeight.Bold),
@@ -171,12 +176,26 @@ fun inlineMarkdown(text: String, colors: ColorScheme): AnnotatedString = buildAn
             val from = i + mark.length
             val end = text.indexOf(mark, from)
             if (end > from && !text[from].isWhitespace()) {
-                withStyle(style) { append(inlineMarkdown(text.substring(from, end), colors)) }
+                withStyle(style) { append(inlineMarkdown(text.substring(from, end), colors, notes)) }
                 i = end + mark.length
             } else {
                 append(mark)
                 i = from
             }
+            continue
+        }
+        val noteLink = if (text.startsWith("[[", i)) NOTE_LINK.matchAt(text, i) else null
+        if (noteLink != null) {
+            val title = noteLink.groupValues[1].trim()
+            val shown = noteLink.groupValues[3].ifBlank { title + noteLink.groupValues[2] }
+            if (notes == null) {
+                append(shown)
+            } else {
+                val style = if (notes.exists(title)) link.copy(color = colors.secondary)
+                else SpanStyle(color = colors.error, textDecoration = TextDecoration.Underline)
+                withLink(LinkAnnotation.Clickable(title, TextLinkStyles(style)) { notes.open(title) }) { append(shown) }
+            }
+            i = noteLink.range.last + 1
             continue
         }
         if (text[i] == '[') {
@@ -214,6 +233,7 @@ fun MarkdownView(
     text: String,
     modifier: Modifier = Modifier,
     loadAttachment: suspend (String) -> ByteArray?,
+    notes: NoteLinks? = null,
     onToggleTask: ((Int) -> Unit)?
 ) {
     val blocks = remember(text) { parseBlocks(text) }
@@ -223,7 +243,7 @@ fun MarkdownView(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (block in blocks) when (block) {
                 is Block.Heading -> Text(
-                    inlineMarkdown(block.text, colors),
+                    inlineMarkdown(block.text, colors, notes),
                     Modifier.padding(top = 6.dp),
                     style = when (block.level) {
                         1 -> type.headlineMedium
@@ -232,11 +252,11 @@ fun MarkdownView(
                         else -> type.titleMedium
                     }
                 )
-                is Block.Paragraph -> Text(inlineMarkdown(block.text, colors), style = type.bodyLarge)
+                is Block.Paragraph -> Text(inlineMarkdown(block.text, colors, notes), style = type.bodyLarge)
                 is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
                     Spacer(Modifier.width(3.dp).fillMaxHeight().background(FolderAmber))
                     Text(
-                        inlineMarkdown(block.text, colors), Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                        inlineMarkdown(block.text, colors, notes), Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
                         color = colors.onSurfaceVariant, style = type.bodyLarge, fontStyle = FontStyle.Italic
                     )
                 }
@@ -248,7 +268,7 @@ fun MarkdownView(
                 )
                 is Block.Item -> Row(Modifier.padding(start = (block.indent * 16).dp)) {
                     Text(block.marker, Modifier.padding(end = 8.dp), color = colors.onSurfaceVariant, style = type.bodyLarge)
-                    Text(inlineMarkdown(block.text, colors), style = type.bodyLarge)
+                    Text(inlineMarkdown(block.text, colors, notes), style = type.bodyLarge)
                 }
                 is Block.Task -> Row(
                     Modifier.padding(start = (block.indent * 16).dp), verticalAlignment = Alignment.CenterVertically
@@ -258,7 +278,7 @@ fun MarkdownView(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        inlineMarkdown(block.text, colors), Modifier.padding(start = 6.dp), style = type.bodyLarge,
+                        inlineMarkdown(block.text, colors, notes), Modifier.padding(start = 6.dp), style = type.bodyLarge,
                         color = if (block.done) colors.onSurfaceVariant else colors.onSurface,
                         textDecoration = if (block.done) TextDecoration.LineThrough else null
                     )
@@ -270,7 +290,7 @@ fun MarkdownView(
                         Row(Modifier.fillMaxWidth()) {
                             repeat(columns) { column ->
                                 Text(
-                                    inlineMarkdown(row.getOrElse(column) { "" }, colors),
+                                    inlineMarkdown(row.getOrElse(column) { "" }, colors, notes),
                                     Modifier.weight(1f).padding(8.dp), style = type.bodyMedium,
                                     fontWeight = if (index == 0) FontWeight.Bold else null
                                 )

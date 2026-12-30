@@ -95,6 +95,52 @@ class AppStateTest {
     }
 
     @Test
+    fun `renaming a note updates the links once the title is finished`() {
+        val state = openState()
+        val physics = state.write("Física", "Volver a [[física]]")
+        val maths = state.write("Mates", "[[Física]], [[ física |ver]] y `[[Física]]`")
+        val exact = state.write("Fís", "otra")
+        state.select(physics)
+        for (typed in listOf("Fís", "", "Q", "Química")) state.editTitle(physics, typed)
+        assertTrue(state.notes.first { it.id == maths }.content.startsWith("[[Física]]"))
+        state.select(exact)
+
+        assertEquals("[[Química]], [[Química|ver]] y `[[Física]]`", state.notes.first { it.id == maths }.content)
+        assertEquals("Volver a [[Química]]", state.notes.first { it.id == physics }.content)
+        state.lock()
+        assertEquals(1, reopened().graph.edges.size)
+    }
+
+    @Test
+    fun `renaming leaves alone the links to another note with the same title`() {
+        val state = openState()
+        state.addFolder("Trabajo")
+        val work = state.write("Plan", "a").also { id -> state.edit(id) { it.copy(folder = "Trabajo") } }
+        val home = state.write("Plan", "b")
+        val fromWork = state.write("X", "[[Plan]]").also { id -> state.edit(id) { it.copy(folder = "Trabajo") } }
+        val fromHome = state.write("Y", "[[Plan]]")
+        state.editTitle(home, "Casa")
+        state.finishRename()
+        assertEquals("[[Plan]]", state.notes.first { it.id == fromWork }.content)
+        assertEquals("[[Casa]]", state.notes.first { it.id == fromHome }.content)
+        assertEquals(work, state.titles.find("plan", "Trabajo")?.id)
+    }
+
+    @Test
+    fun `a link opens its note or creates it`() {
+        val state = openState()
+        val target = state.write("Destino", "x")
+        val from = state.write("Origen", "[[Destino]] [[Nueva]]")
+        state.query = "Origen"
+        state.openLink("destino", state.notes.first { it.id == from })
+        assertEquals(target, state.selectedId)
+        assertEquals("", state.query)
+        state.openLink("Nueva", state.notes.first { it.id == from })
+        assertEquals("Nueva", state.selected!!.title)
+        assertTrue(state.graph.nodes.none { it.missing })
+    }
+
+    @Test
     fun `the newest version wins and the replaced one goes to the trash`() {
         val old = Note(newId(), "N", "pc", updatedAt = 10)
         val newer = mergeNotes(listOf(old), listOf(old.copy(content = "móvil", updatedAt = 20)), "(anterior)")

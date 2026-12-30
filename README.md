@@ -9,6 +9,7 @@ Notas privadas en Markdown, cifradas y sin conexión. Es la versión de escritor
 - Cifra notas, carpetas y adjuntos con AES-256-GCM. La clave se protege con tu contraseña (PBKDF2, 600 000 iteraciones).
 - Se bloquea sola tras un tiempo sin actividad.
 - Editor Markdown con vista previa, carpetas, etiquetas, notas fijadas, búsqueda, adjuntos y papelera.
+- Enlaces entre notas con `[[Título de la nota]]`, que se actualizan al renombrarla, y un grafo con todas las conexiones.
 - Modo claro y oscuro. Español, inglés, francés, alemán, portugués e italiano.
 - Copias cifradas `.logitbackup`, importación del ZIP de la app Android y exportación a `.md`.
 
@@ -22,6 +23,7 @@ Notas privadas en Markdown, cifradas y sin conexión. Es la versión de escritor
 | `Ctrl+F` | Buscar |
 | `Ctrl+E` | Editor, dividido o vista previa |
 | `Ctrl+B` / `Ctrl+I` | Negrita / cursiva |
+| `Ctrl+G` | Grafo |
 | `Ctrl+L` | Bloquear |
 
 ## Traer las notas del móvil

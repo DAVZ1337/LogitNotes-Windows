@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.logitnotes"
-version = "1.0.0"
+version = "1.1.0"
 
 // Lets the build output live outside synced folders such as OneDrive
 providers.gradleProperty("externalBuildDir").orNull?.let { layout.buildDirectory.set(file(it)) }
