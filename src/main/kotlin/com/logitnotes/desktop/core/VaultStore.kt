@@ -68,6 +68,19 @@ class VaultStore(private val dir: Path) {
         dataKey = null
     }
 
+    /**
+     * Deletes the vault, for when its password is lost. The header goes last, so that if a file
+     * cannot be deleted the vault is still there and this can be tried again.
+     */
+    fun erase() {
+        lock()
+        for (folder in listOf(notesDir, attachmentsDir)) {
+            if (folder.exists()) folder.listDirectoryEntries("*.{enc,enc.tmp}").forEach { it.deleteIfExists() }
+        }
+        foldersFile.deleteIfExists()
+        headerFile.deleteIfExists()
+    }
+
     /** The data key does not change, so a single atomic write replaces the password. */
     fun changePassword(current: String, new: String): Boolean {
         writeHeader(unwrapKey(current) ?: return false, new)

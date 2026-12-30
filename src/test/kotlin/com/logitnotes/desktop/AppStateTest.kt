@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteExisting
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -42,6 +43,44 @@ class AppStateTest {
         assertEquals(Phase.LOCKED, state.phase)
         assertTrue(state.notes.isEmpty())
         assertEquals("último cambio", reopened().notes.single().content)
+    }
+
+    @Test
+    fun `a vault with a forgotten password can be replaced by a new one`() {
+        val old = openState()
+        old.write("A", "vieja")
+        old.addFolder("Trabajo")
+        val backup = dir.resolve("copia.zip").also { it.writeText("not ours to delete") }
+        runBlocking { old.eraseVault() }
+        assertEquals(Phase.OPEN, old.phase, "an open vault is never erased")
+        old.lock()
+
+        runBlocking { old.eraseVault() }
+        assertEquals(Phase.SETUP, old.phase)
+        assertEquals(Phase.SETUP, state().phase)
+        assertEquals("not ours to delete", backup.readText())
+
+        runBlocking { old.setup("password-2") }
+        assertTrue(old.notes.isEmpty())
+        assertNull(old.message)
+        assertFalse("Trabajo" in old.folders)
+        old.write("B", "nueva")
+        old.lock()
+        assertFalse(runBlocking { old.unlock("password-1") })
+        assertTrue(runBlocking { old.unlock("password-2") })
+        assertEquals("nueva", old.notes.single().content)
+    }
+
+    @Test
+    fun `a vault that could not be erased is still there`() {
+        val state = openState()
+        state.lock()
+        // A folder with something inside cannot be deleted as if it were a file
+        Files.createDirectories(dir.resolve("folders.enc/busy"))
+        runBlocking { state.eraseVault() }
+        assertEquals(Phase.LOCKED, state.phase)
+        assertNotNull(state.message)
+        assertTrue(runBlocking { state.unlock("password-1") })
     }
 
     @Test

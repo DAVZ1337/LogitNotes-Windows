@@ -1,11 +1,8 @@
-Enlaza tus notas entre sí y mira cómo se conectan.
+Si olvidas la contraseña, ya puedes empezar de cero.
 
 ## Novedades
-- Enlaces entre notas: escribe `[[Título de la nota]]` o usa el botón **Enlazar otra nota**. Si renombras una nota, sus enlaces se actualizan.
-- Grafo (`Ctrl+G`) con todas las conexiones de la bóveda, o solo las de una nota. Tiene zoom, buscador y un color por carpeta.
-- Los enlaces a notas que no existen se ven en rojo y las crean al pulsarlos.
-
-El grafo se dibuja con las notas ya abiertas: no guarda nada sin cifrar en el disco.
+- **He olvidado mi contraseña**, en la pantalla de bloqueo: borra la bóveda que ya no puedes abrir y te deja crear otra. Pide confirmación antes de borrar.
+- Antes había que borrar una carpeta a mano, porque las notas se conservan al desinstalar.
 
 ## Instalación
 Descarga el `.exe` y ábrelo. Si ya tienes LogitNotes, se actualiza y conserva tus notas. No hace falta instalar Java. Es para Windows de 64 bits.

@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
@@ -169,5 +170,13 @@ class ScreenTest {
         waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Contraseña incorrecta").fetchSemanticsNodes().isNotEmpty() }
         picture("5-bloqueo")
         assertTrue(state.notes.isEmpty())
+
+        onNodeWithText("He olvidado mi contraseña").performClick()
+        onNodeWithText("Borrar y empezar de cero").assertIsNotEnabled()
+        onNodeWithText("Entiendo que perderé todas las notas de esta bóveda").performClick()
+        picture("12-olvidada")
+        onNodeWithText("Borrar y empezar de cero").performClick()
+        waitUntil(timeoutMillis = 20_000) { state.phase == Phase.SETUP }
+        onNodeWithText("Repite la contraseña").assertIsDisplayed()
     }
 }

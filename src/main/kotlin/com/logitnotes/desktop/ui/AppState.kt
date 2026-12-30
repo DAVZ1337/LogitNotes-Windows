@@ -180,6 +180,16 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         return true
     }
 
+    /** Deletes a vault that nobody can open any more, to start with a new one. */
+    suspend fun eraseVault() {
+        if (phase != Phase.LOCKED || busy) return
+        message = null
+        working {
+            withContext(Dispatchers.IO) { store.erase() }
+            phase = Phase.SETUP
+        }
+    }
+
     suspend fun changePassword(current: String, new: String): Boolean {
         var ok = false
         working { ok = withContext(Dispatchers.Default) { store.changePassword(current, new) } }
