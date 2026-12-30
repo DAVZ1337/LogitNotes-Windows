@@ -51,7 +51,12 @@ class Shell(private val state: AppState) {
         if (state.phase != Phase.OPEN) return false
         when {
             event.isShortcut(Key.N) -> newNote()
-            event.isShortcut(Key.F) -> searchFocus.requestFocus()
+            event.isShortcut(Key.F) -> {
+                // The graph has its own search, and the list is not on screen
+                if (state.graphScope != null) return false
+                searchFocus.requestFocus()
+            }
+            event.isShortcut(Key.G) -> state.showGraph(if (state.graphScope == null) GraphScope.All else null)
             event.isShortcut(Key.L) -> state.lock()
             event.isShortcut(Key.E) -> nextMode()
             else -> return false

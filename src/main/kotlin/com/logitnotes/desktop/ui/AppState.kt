@@ -7,11 +7,17 @@ import androidx.compose.runtime.setValue
 import com.logitnotes.desktop.core.Attachment
 import com.logitnotes.desktop.core.Backup
 import com.logitnotes.desktop.core.DEFAULT_FOLDER
+import com.logitnotes.desktop.core.LinkIndex
 import com.logitnotes.desktop.core.MarkdownFiles
 import com.logitnotes.desktop.core.Note
+import com.logitnotes.desktop.core.Titles
 import com.logitnotes.desktop.core.VaultStore
+import com.logitnotes.desktop.core.canBeLinked
 import com.logitnotes.desktop.core.json
+import com.logitnotes.desktop.core.linkedTitles
 import com.logitnotes.desktop.core.newId
+import com.logitnotes.desktop.core.renameLinks
+import com.logitnotes.desktop.core.titleKey
 import com.logitnotes.desktop.core.writeAtomically
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +40,13 @@ sealed interface Filter {
     data object Trash : Filter
     data class Folder(val name: String) : Filter
     data class Tag(val name: String) : Filter
+}
+
+sealed interface GraphScope {
+    data object All : GraphScope
+
+    /** One note and the ones near it. */
+    data class Around(val id: String) : GraphScope
 }
 
 @Serializable
@@ -77,6 +90,8 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         private set
     var filter by mutableStateOf<Filter>(Filter.All)
         private set
+    var graphScope by mutableStateOf<GraphScope?>(null)
+        private set
     var query by mutableStateOf("")
     var busy by mutableStateOf(false)
         private set
@@ -92,6 +107,12 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     private val pendingAttachmentDeletes = LinkedHashSet<String>()
     private var pendingFolders: List<String>? = null
 
+    /** The note whose title is being typed, with the title that other notes still link to. */
+    private var renaming: Pair<String, String>? = null
+    private val linkIndex = LinkIndex()
+
+    val titles by derivedStateOf { Titles(notes) }
+    val graph by derivedStateOf { linkIndex.build(notes) }
     val selected by derivedStateOf { notes.firstOrNull { it.id == selectedId } }
     val folders by derivedStateOf {
         (listOf(DEFAULT_FOLDER) + (emptyFolders + notes.filterNot { it.trashed }.map { it.folder })
@@ -143,12 +164,15 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     fun lock(): Boolean {
         if (phase != Phase.OPEN) return true
         if (busy) return false // an import or export is still using the notes
+        finishRename()
         dropSelectedIfBlank()
         if (!flush()) return false
         store.lock()
         notes = emptyList()
         emptyFolders = emptyList()
         selectedId = null
+        graphScope = null
+        linkIndex.clear()
         filter = Filter.All
         query = ""
         message = null
@@ -165,14 +189,43 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     // ---- Navigation
 
     fun select(id: String?) {
+        graphScope = null
         if (id == selectedId) return
+        finishRename()
         dropSelectedIfBlank()
         selectedId = id
     }
 
     fun show(newFilter: Filter) {
+        graphScope = null
         filter = newFilter
         if (visibleNotes.none { it.id == selectedId }) select(null)
+    }
+
+    fun showGraph(scope: GraphScope?) {
+        finishRename()
+        graphScope = scope
+    }
+
+    /** Opens the note that a link names, or creates it if there is none. */
+    fun openLink(title: String, from: Note?) {
+        val folder = from?.folder ?: DEFAULT_FOLDER
+        val target = titles.find(title, folder)
+        if (target == null) {
+            newNote()
+            edit(selectedId!!) { it.copy(title = title.trim(), folder = folder) }
+            return
+        }
+        openNote(target.id)
+    }
+
+    /** Selects a note, leaving the filter or the search if they hide it. */
+    fun openNote(id: String) {
+        if (visibleNotes.none { it.id == id }) {
+            filter = Filter.All
+            query = ""
+        }
+        select(id)
     }
 
     private fun dropSelectedIfBlank() {
@@ -183,6 +236,8 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     // ---- Notes
 
     fun newNote() {
+        graphScope = null
+        finishRename()
         dropSelectedIfBlank()
         if (filter == Filter.Trash || filter == Filter.Pinned) filter = Filter.All
         query = ""
@@ -202,6 +257,30 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         if (new != old) put(new.copy(updatedAt = System.currentTimeMillis()))
     }
 
+    /** The links are updated in [finishRename], because half a title could be the title of another note. */
+    fun editTitle(id: String, title: String) {
+        val note = notes.firstOrNull { it.id == id } ?: return
+        if (renaming?.first != id) {
+            finishRename()
+            renaming = id to note.title
+        }
+        edit(id) { it.copy(title = title) }
+    }
+
+    /** Points the links that led to the renamed note at its new title. */
+    fun finishRename() {
+        val (id, old) = renaming ?: return
+        renaming = null
+        val note = notes.firstOrNull { it.id == id } ?: return
+        if (note.trashed || old.isBlank() || !canBeLinked(note.title) || old == note.title) return
+        val before = Titles(notes.map { if (it.id == id) it.copy(title = old) else it })
+        val now = System.currentTimeMillis()
+        val changed = notes.filter { from ->
+            linkedTitles(from.content).any { titleKey(it) == titleKey(old) } && before.find(old, from.folder)?.id == id
+        }.map { it.copy(content = renameLinks(it.content, old, note.title), updatedAt = now) }
+        if (changed.isNotEmpty()) put(*changed.toTypedArray())
+    }
+
     private fun put(vararg changed: Note) {
         val byId = changed.associateBy { it.id }
         notes = notes.map { byId[it.id] ?: it } + changed.filter { new -> notes.none { it.id == new.id } }
@@ -209,6 +288,7 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     }
 
     fun setTrashed(id: String, trashed: Boolean) {
+        finishRename()
         edit(id) { it.copy(trashed = trashed, pinned = it.pinned && !trashed) }
         if (id == selectedId) selectedId = null
     }

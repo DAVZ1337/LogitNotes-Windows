@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
@@ -72,6 +73,11 @@ fun MainScreen(state: AppState, shell: Shell) {
     Row(Modifier.fillMaxSize()) {
         Sidebar(state, Modifier.width(220.dp)) { showSettings = true }
         VerticalDivider()
+        val graph = state.graphScope
+        if (graph != null) {
+            Surface(Modifier.weight(1f).fillMaxHeight()) { GraphView(state, graph) }
+            return@Row
+        }
         NoteList(state, shell, Modifier.width(300.dp))
         VerticalDivider()
         Surface(Modifier.weight(1f).fillMaxHeight()) {
@@ -96,6 +102,9 @@ private fun Sidebar(state: AppState, modifier: Modifier, onSettings: () -> Unit)
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             SidebarRow(state, Filter.All, S.ALL_NOTES(), Icons.AutoMirrored.Outlined.Notes, muted)
             SidebarRow(state, Filter.Pinned, S.PINNED(), Icons.Outlined.PushPin, muted)
+            SidebarRow(
+                S.GRAPH() + " (Ctrl+G)", Icons.Outlined.Hub, muted, state.graphScope != null, { state.showGraph(GraphScope.All) }
+            )
             SidebarRow(state, Filter.Trash, S.TRASH(), Icons.Outlined.Delete, muted)
             Row(Modifier.padding(start = 10.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(S.FOLDERS(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = muted)
@@ -145,11 +154,16 @@ private fun FolderMenu(onRename: () -> Unit, onDelete: () -> Unit) {
 @Composable
 private fun SidebarRow(
     state: AppState, filter: Filter, text: String, icon: ImageVector, tint: Color, trailing: @Composable () -> Unit = {}
+) = SidebarRow(text, icon, tint, state.graphScope == null && state.filter == filter, { state.show(filter) }, trailing)
+
+@Composable
+private fun SidebarRow(
+    text: String, icon: ImageVector, tint: Color, active: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit = {}
 ) {
-    val background = if (state.filter == filter) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val background = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(background)
-            .clickable { state.show(filter) }.padding(10.dp, 8.dp),
+            .clickable(onClick = onClick).padding(10.dp, 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, Modifier.size(18.dp), tint)

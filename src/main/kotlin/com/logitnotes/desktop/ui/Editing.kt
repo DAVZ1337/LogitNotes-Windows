@@ -27,6 +27,10 @@ fun TextFieldValue.prefixLines(prefix: String): TextFieldValue {
     return TextFieldValue(text.replaceRange(from, to, changed), if (lines.size == 1) TextRange(end) else TextRange(from, end))
 }
 
+/** Replaces the selection with [inserted] and leaves the cursor after it. */
+fun TextFieldValue.insertText(inserted: String): TextFieldValue =
+    TextFieldValue(text.replaceRange(selection.min, selection.max, inserted), TextRange(selection.min + inserted.length))
+
 /** Puts [line] on a line of its own at the cursor. */
 fun TextFieldValue.insertLine(line: String): TextFieldValue {
     val before = text.take(selection.max)

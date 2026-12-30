@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
 import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Title
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.logitnotes.desktop.core.Attachment
 import com.logitnotes.desktop.core.Note
+import com.logitnotes.desktop.core.canBeLinked
 import kotlinx.coroutines.launch
 
 enum class ViewMode { EDIT, SPLIT, PREVIEW }
@@ -96,8 +100,9 @@ fun Editor(state: AppState, note: Note, mode: ViewMode, onChangeMode: () -> Unit
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             PlainField(
-                note.title, { new -> state.edit(note.id) { it.copy(title = new.replace("\n", " ")) } }, S.TITLE(),
-                MaterialTheme.typography.headlineSmall, Modifier.weight(1f).focusRequester(titleFocus),
+                note.title, { new -> state.editTitle(note.id, new.replace("\n", " ")) }, S.TITLE(),
+                MaterialTheme.typography.headlineSmall, Modifier.weight(1f).focusRequester(titleFocus)
+                    .onFocusChanged { if (!it.isFocused) state.finishRename() },
                 singleLine = true, readOnly = note.trashed
             )
             val modeIcon = when (mode) {
@@ -105,6 +110,7 @@ fun Editor(state: AppState, note: Note, mode: ViewMode, onChangeMode: () -> Unit
                 ViewMode.SPLIT -> Icons.Outlined.VerticalSplit
                 ViewMode.PREVIEW -> Icons.Outlined.Visibility
             }
+            if (!note.trashed) Tool(Icons.Outlined.Hub, S.CONNECTIONS()) { state.showGraph(GraphScope.Around(note.id)) }
             Tool(modeIcon, S.CHANGE_VIEW(), onClick = onChangeMode)
             if (note.trashed) {
                 Tool(Icons.Outlined.RestoreFromTrash, S.RESTORE()) { state.setTrashed(note.id, false) }
@@ -129,6 +135,7 @@ fun Editor(state: AppState, note: Note, mode: ViewMode, onChangeMode: () -> Unit
                     Tool(Icons.Outlined.Checklist, S.CHECKLIST()) { change(current().prefixLines("- [ ] ")) }
                     Tool(Icons.Outlined.FormatQuote, S.QUOTE()) { change(current().prefixLines("> ")) }
                     Tool(Icons.Outlined.Code, S.CODE()) { change(current().wrap("`")) }
+                    LinkTool(state, note) { change(current().insertText("[[$it]]")) }
                 }
                 Tool(Icons.Outlined.AttachFile, S.ATTACH()) {
                     chooseFileToOpen(S.ATTACH())?.let { file ->
@@ -162,6 +169,7 @@ fun Editor(state: AppState, note: Note, mode: ViewMode, onChangeMode: () -> Unit
             if (mode != ViewMode.EDIT) Scrolling(Modifier.weight(1f), note.id) {
                 MarkdownView(
                     note.content, Modifier.fillMaxWidth(), state::loadAttachment,
+                    NoteLinks({ state.titles.find(it, note.folder) != null }, { state.openLink(it, note) }),
                     onToggleTask = if (note.trashed) null else { line ->
                         state.edit(note.id) { it.copy(content = toggleTask(it.content, line)) }
                     }
@@ -172,6 +180,31 @@ fun Editor(state: AppState, note: Note, mode: ViewMode, onChangeMode: () -> Unit
     }
     if (confirmDelete) ConfirmDialog(S.DELETE_FOREVER(), S.CANNOT_UNDO(), S.DELETE_FOREVER(), { confirmDelete = false }) {
         state.purge(note.id)
+    }
+}
+
+/** Picks another note and writes the link to it. */
+@Composable
+private fun LinkTool(state: AppState, note: Note, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    Box {
+        Tool(Icons.Outlined.AddLink, S.LINK_NOTE()) { query = ""; open = true }
+        DropdownMenu(open, { open = false }) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            PlainField(
+                query, { query = it }, S.FIND_NOTE(), MaterialTheme.typography.bodyMedium,
+                Modifier.width(260.dp).padding(12.dp, 8.dp).focusRequester(focus), singleLine = true
+            )
+            val matches = state.notes.filter {
+                it.id != note.id && !it.trashed && canBeLinked(it.title) && it.title.contains(query.trim(), true)
+            }.sortedByDescending { it.updatedAt }.map { it.title.trim() }.distinct().take(8)
+            if (matches.isEmpty()) Text(S.NO_RESULTS(), Modifier.padding(12.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+            matches.forEach { title ->
+                DropdownMenuItem({ Text(title, maxLines = 1) }, { open = false; onPick(title) })
+            }
+        }
     }
 }
 
