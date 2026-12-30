@@ -13,7 +13,7 @@ Notas privadas en Markdown, cifradas y sin conexión. Es la versión de escritor
 - Modo claro y oscuro. Español, inglés, francés, alemán, portugués e italiano.
 - Copias cifradas `.logitbackup`, importación del ZIP de la app Android y exportación a `.md`.
 
-**Si olvidas la contraseña, las notas no se pueden recuperar.** Guarda copias en otro sitio.
+**Si olvidas la contraseña, las notas no se pueden recuperar.** Guarda copias en otro sitio. Desinstalar la app no borra la bóveda: para empezar de cero, pulsa **He olvidado mi contraseña** en la pantalla de bloqueo.
 
 ## Atajos
 
