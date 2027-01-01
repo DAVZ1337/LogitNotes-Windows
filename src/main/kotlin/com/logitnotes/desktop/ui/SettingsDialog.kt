@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import java.nio.file.Path
 import java.time.LocalDate
 
-private enum class Step { NONE, CHANGE_PASSWORD, EXPORT_BACKUP }
+private enum class Step { NONE, CHANGE_PASSWORD, EXPORT_BACKUP, AI }
 
 @Composable
 fun SettingsDialog(state: AppState, onClose: () -> Unit) {
@@ -53,6 +53,7 @@ fun SettingsDialog(state: AppState, onClose: () -> Unit) {
                     }
                 }
                 TextButton({ step = Step.CHANGE_PASSWORD }) { Text(S.CHANGE_PASSWORD()) }
+                TextButton({ state.message = null; step = Step.AI }) { Text(S.AI()) }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(S.COPIES(), style = MaterialTheme.typography.titleMedium)
                 TextButton({ step = Step.EXPORT_BACKUP }, enabled = !state.busy) { Text(S.EXPORT_BACKUP()) }
@@ -60,7 +61,7 @@ fun SettingsDialog(state: AppState, onClose: () -> Unit) {
                     Text(S.IMPORT_BACKUP())
                 }
                 TextButton({
-                    chooseFileToOpen(S.IMPORT_MARKDOWN(), "*.md;*.zip")?.let { scope.launch { state.importMarkdown(it) } }
+                    chooseFileToOpen(S.IMPORT_MARKDOWN(), "*.zip;*.md;*.markdown;*.txt")?.let { scope.launch { state.importMarkdown(it) } }
                 }, enabled = !state.busy) { Text(S.IMPORT_MARKDOWN()) }
                 TextButton({
                     chooseFileToSave(S.EXPORT_MARKDOWN(), "LogitNotes ${LocalDate.now()}.zip")
@@ -78,6 +79,7 @@ fun SettingsDialog(state: AppState, onClose: () -> Unit) {
 
     when (step) {
         Step.NONE -> {}
+        Step.AI -> AiDialog(state) { step = Step.NONE }
         Step.CHANGE_PASSWORD -> PasswordDialog(
             S.CHANGE_PASSWORD(), listOf(S.CURRENT_PASSWORD(), S.NEW_PASSWORD(), S.REPEAT_PASSWORD()), { step = Step.NONE }
         ) { (current, new, repeated) ->

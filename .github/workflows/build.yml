@@ -26,6 +26,12 @@ jobs:
       - name: Test and build the installer
         shell: bash
         run: ./gradlew test createDistributable packageExe
+      - name: Show the tests that failed
+        if: failure()
+        shell: bash
+        run: |
+          grep -hE '<failure message|at com\.logitnotes' build/test-results/test/*.xml | cut -c1-600 | head -8 |
+            while read -r line; do echo "::error::$line"; done
       - name: Build the Microsoft Store package
         shell: pwsh
         run: packaging/store/msix.ps1
@@ -55,11 +61,15 @@ jobs:
         with:
           name: LogitNotes-Windows
           path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: Microsoft-Store
+          path: files
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd files
-          sha256sum *.exe | tee SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *.exe SHA256SUMS.txt --verify-tag \
+          sha256sum *.exe *.msix | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe *.msix SHA256SUMS.txt --verify-tag \
             --title "LogitNotes para Windows ${GITHUB_REF_NAME#v}" --notes-file ../packaging/release-notes.md
