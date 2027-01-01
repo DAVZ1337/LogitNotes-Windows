@@ -61,11 +61,15 @@ jobs:
         with:
           name: LogitNotes-Windows
           path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: Microsoft-Store
+          path: files
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd files
-          sha256sum *.exe | tee SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *.exe SHA256SUMS.txt --verify-tag \
+          sha256sum *.exe *.msix | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe *.msix SHA256SUMS.txt --verify-tag \
             --title "LogitNotes para Windows ${GITHUB_REF_NAME#v}" --notes-file ../packaging/release-notes.md
