@@ -1,0 +1,29 @@
+name: Release page
+
+# Updates the text of the published release when packaging/release-notes.md changes.
+# A version that is not published yet gets its text from build.yml.
+on:
+  push:
+    branches: [main]
+    paths: [packaging/release-notes.md]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the text of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/^version = "([^"]+)".*/\1/p' build.gradle.kts)
+          test -n "$version"
+          if ! gh release view "v$version" > /dev/null; then
+            echo "::notice::v$version is not published yet"
+            exit 0
+          fi
+          sed "s/@VERSION@/$version/g" packaging/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release edit "v$version" --notes-file "$RUNNER_TEMP/notes.md"

@@ -71,5 +71,6 @@ jobs:
         run: |
           cd files
           sha256sum *.exe *.msix | tee SHA256SUMS.txt
+          sed "s/@VERSION@/${GITHUB_REF_NAME#v}/g" ../packaging/release-notes.md > ../notes.md
           gh release create "$GITHUB_REF_NAME" *.exe *.msix SHA256SUMS.txt --verify-tag \
-            --title "LogitNotes para Windows ${GITHUB_REF_NAME#v}" --notes-file ../packaging/release-notes.md
+            --title "LogitNotes para Windows ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
