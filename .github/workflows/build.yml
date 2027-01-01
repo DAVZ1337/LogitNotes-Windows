@@ -26,6 +26,12 @@ jobs:
       - name: Test and build the installer
         shell: bash
         run: ./gradlew test createDistributable packageExe
+      - name: Show the tests that failed
+        if: failure()
+        shell: bash
+        run: |
+          grep -hE '<failure message|at com\.logitnotes' build/test-results/test/*.xml | cut -c1-600 | head -8 |
+            while read -r line; do echo "::error::$line"; done
       - name: Build the Microsoft Store package
         shell: pwsh
         run: packaging/store/msix.ps1
