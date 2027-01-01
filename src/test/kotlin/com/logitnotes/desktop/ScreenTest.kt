@@ -90,6 +90,8 @@ class ScreenTest {
 
         onNodeWithContentDescription("Enlazar otra nota").performClick()
         picture("7-elegir-enlace")
+        // Only the latest notes are offered, and notes made in the same millisecond have no fixed order
+        field("Buscar una nota").performTextInput("ahorr")
         onAllNodesWithText("Ahorros").onLast().performClick()
         assertTrue("[[Ahorros]]" in state.selected!!.content)
 
