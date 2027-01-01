@@ -13,6 +13,9 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.logitnotes.desktop.core.VaultStore
+import com.logitnotes.desktop.mcp.McpServer
+import com.logitnotes.desktop.mcp.askApp
+import com.logitnotes.desktop.mcp.socketFile
 import com.logitnotes.desktop.ui.App
 import com.logitnotes.desktop.ui.AppState
 import com.logitnotes.desktop.ui.ConfirmDialog
@@ -25,7 +28,9 @@ import java.awt.AWTEvent
 import java.awt.Dimension
 import java.awt.Toolkit
 import javax.swing.JOptionPane
+import javax.swing.SwingUtilities
 import kotlin.io.path.Path
+import kotlin.io.path.deleteIfExists
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -34,17 +39,29 @@ import kotlinx.coroutines.withContext
 @Volatile
 private var lastActivity = System.currentTimeMillis()
 
-fun main() {
+private fun onInterface(action: () -> Unit) =
+    if (SwingUtilities.isEventDispatchThread()) action() else SwingUtilities.invokeAndWait(action)
+
+/** Another program started the app to let an AI read the notes. The window stays in the process that is already open. */
+private fun serveAi() {
+    val output = System.out
+    System.setOut(System.err) // Only the protocol may use the real one
+    McpServer(System.getProperty("jpackage.app-version") ?: "dev") { askApp(socketFile(), it) }.serve(System.`in`, output)
+}
+
+fun main(args: Array<String>) {
+    if ("--mcp" in args) return serveAi()
     val home = System.getenv("LOGITNOTES_HOME")?.let { Path(it) }
         ?: Path(System.getenv("APPDATA") ?: System.getProperty("user.home"), "LogitNotes")
     val store = VaultStore(home)
-    val state = AppState(store, home.resolve("settings.json"))
+    val state = AppState(store, home.resolve("settings.json"), ::onInterface, socketFile())
     if (!store.acquireInstanceLock()) {
         JOptionPane.showMessageDialog(null, S.ALREADY_OPEN(), "LogitNotes", JOptionPane.INFORMATION_MESSAGE)
         exitProcess(0)
     }
+    if (state.settings.ai) state.allowAi(true)
     // Windows may end the app without closing its window, for example when shutting down
-    Runtime.getRuntime().addShutdownHook(Thread { state.flush() })
+    Runtime.getRuntime().addShutdownHook(Thread { state.flush(); socketFile().deleteIfExists() })
     Toolkit.getDefaultToolkit().addAWTEventListener(
         { lastActivity = System.currentTimeMillis() },
         AWTEvent.KEY_EVENT_MASK or AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_MOTION_EVENT_MASK or AWTEvent.MOUSE_WHEEL_EVENT_MASK

@@ -13,6 +13,10 @@ while (-not (Get-Process LogitNotes -ErrorAction SilentlyContinue | Where-Object
     if ((Get-Date) -gt $limit) { throw 'The window did not open' }
     Start-Sleep 1
 }
+$request = "$env:TEMP\mcp.json"
+[IO.File]::WriteAllText($request, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' + "`n")
+$tools = cmd /c "`"$env:LOCALAPPDATA\Microsoft\WindowsApps\LogitNotes.exe`" --mcp < `"$request`""
+if ("$tools" -notmatch 'read_note') { throw "The MCP server did not answer: $tools" }
 Get-Process LogitNotes | Stop-Process -Force
 Start-Sleep 2
 Remove-AppxPackage $package.PackageFullName

@@ -202,4 +202,33 @@ class AppStateTest {
         assertTrue(target.importBackup(copy, "backup-pass"))
         assertEquals("a", target.notes.single().content)
     }
+
+    @Test
+    fun `an exported zip brings back notes, folders and images, only once`() {
+        val picture = dir.resolve("mi foto.png").also { it.writeText("imagen") }
+        val zip = dir.resolve("export.zip")
+        val source = AppState(VaultStore(dir.resolve("otra")), dir.resolve("otra.json"))
+        runBlocking {
+            source.setup("password-1")
+            val id = source.write("Con foto", "")
+            val attachment = source.addAttachment(id, picture)!!
+            source.edit(id) { it.copy(folder = "Viajes", content = "![x](attachment://${attachment.id})") }
+            source.write("Otra", "texto")
+            source.exportMarkdown(zip)
+        }
+
+        val state = openState()
+        runBlocking { state.importMarkdown(zip) }
+        assertTrue(state.lock())
+        val opened = reopened()
+        assertEquals(setOf("Con foto", "Otra"), opened.notes.map { it.title }.toSet())
+        val note = opened.notes.first { it.title == "Con foto" }
+        val attachment = note.attachments.single()
+        assertEquals("Viajes", note.folder)
+        assertEquals("![x](attachment://${attachment.id})", note.content)
+        assertEquals("imagen", runBlocking { opened.loadAttachment(attachment.id) }!!.decodeToString())
+
+        runBlocking { opened.importMarkdown(zip) }
+        assertEquals(2, opened.notes.size)
+    }
 }

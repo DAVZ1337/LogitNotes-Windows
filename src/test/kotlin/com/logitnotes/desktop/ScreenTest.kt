@@ -161,6 +161,17 @@ class ScreenTest {
         picture("3-busqueda-oscuro")
         onNodeWithContentDescription("Ajustes").performClick()
         picture("4-ajustes")
+        System.setProperty("jpackage.app-path", "C:\\LogitNotes.exe")
+        onNodeWithText("Conectar una IA").performClick()
+        onNodeWithText("Permitir que una IA lea mis notas").assertIsDisplayed()
+        onNode(androidx.compose.ui.test.isToggleable() and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())
+                and androidx.compose.ui.test.hasAnySibling(androidx.compose.ui.test.hasText("Permitir que una IA lea mis notas"))).performClick()
+        onAllNodesWithText("General").onLast().performClick()
+        assertTrue(state.isSharedWithAi("General"))
+        state.answerAi(com.logitnotes.desktop.mcp.Question("Claude", "read_note",
+            kotlinx.serialization.json.JsonObject(mapOf("id" to kotlinx.serialization.json.JsonPrimitive("Viaje a Lisboa")))))
+        picture("13-ia")
+        onAllNodesWithText("Cerrar").onLast().performClick()
         onNodeWithText("Cerrar").performClick()
 
         shortcut(Key.L)

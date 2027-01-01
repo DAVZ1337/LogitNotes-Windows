@@ -4,6 +4,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.logitnotes.desktop.core.AiAccess
+import com.logitnotes.desktop.core.AiRead
 import com.logitnotes.desktop.core.Attachment
 import com.logitnotes.desktop.core.Backup
 import com.logitnotes.desktop.core.DEFAULT_FOLDER
@@ -19,6 +21,11 @@ import com.logitnotes.desktop.core.newId
 import com.logitnotes.desktop.core.renameLinks
 import com.logitnotes.desktop.core.titleKey
 import com.logitnotes.desktop.core.writeAtomically
+import com.logitnotes.desktop.mcp.Answer
+import com.logitnotes.desktop.mcp.LocalHost
+import com.logitnotes.desktop.mcp.McpServer
+import com.logitnotes.desktop.mcp.NoteTools
+import com.logitnotes.desktop.mcp.Question
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -50,7 +57,7 @@ sealed interface GraphScope {
 }
 
 @Serializable
-data class Settings(val dark: Boolean = false, val language: String = "", val autoLockMinutes: Int = 5)
+data class Settings(val dark: Boolean = false, val language: String = "", val autoLockMinutes: Int = 5, val ai: Boolean = false)
 
 class Merge(val changed: List<Note>, val added: Int, val updated: Int)
 
@@ -80,12 +87,19 @@ fun mergeNotes(existing: List<Note>, incoming: List<Note>, replacedSuffix: Strin
  * Everything the screens show. The notes in memory are the truth: edits apply at once and are
  * queued in [flush], so a slow disk can delay a write but never drop or reorder it.
  */
-class AppState(private val store: VaultStore, private val settingsFile: Path) {
+class AppState(
+    private val store: VaultStore, private val settingsFile: Path,
+    /** Runs something on the thread of the interface, and waits for it. */
+    private val onInterface: (() -> Unit) -> Unit = { it() },
+    aiSocket: Path? = null
+) {
     var phase by mutableStateOf(if (store.exists) Phase.LOCKED else Phase.SETUP)
         private set
     var notes by mutableStateOf(emptyList<Note>())
         private set
     private var emptyFolders by mutableStateOf(emptyList<String>())
+    private var aiAccess by mutableStateOf(AiAccess())
+    val aiReads: List<AiRead> get() = aiAccess.reads
     var selectedId by mutableStateOf<String?>(null)
         private set
     var filter by mutableStateOf<Filter>(Filter.All)
@@ -106,6 +120,8 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     private val pendingNotes = LinkedHashMap<String, Note?>() // null means delete
     private val pendingAttachmentDeletes = LinkedHashSet<String>()
     private var pendingFolders: List<String>? = null
+    private var pendingAiAccess: AiAccess? = null
+    private val aiHost = aiSocket?.let { LocalHost(it, ::answerAi) }
 
     /** The note whose title is being typed, with the title that other notes still link to. */
     private var renaming: Pair<String, String>? = null
@@ -154,6 +170,7 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
 
     private suspend fun open() {
         val (loaded, savedFolders) = withContext(Dispatchers.IO) { store.loadNotes() to store.loadFolders() }
+        aiAccess = withContext(Dispatchers.IO) { store.loadAiAccess() }
         notes = loaded.notes
         emptyFolders = savedFolders
         phase = Phase.OPEN
@@ -170,6 +187,7 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         store.lock()
         notes = emptyList()
         emptyFolders = emptyList()
+        aiAccess = AiAccess()
         selectedId = null
         graphScope = null
         linkIndex.clear()
@@ -326,6 +344,10 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         val clean = new.trim()
         if (clean.isEmpty() || old == DEFAULT_FOLDER || clean == old) return
         val target = folders.firstOrNull { it.equals(clean, true) && !it.equals(old, true) } ?: clean
+        // Joining a folder that is not shared stops sharing these notes
+        val share = isSharedWithAi(old) && folders.none { it.equals(clean, true) && !it.equals(old, true) }
+        if (isSharedWithAi(old)) shareWithAi(old, false)
+        if (share) shareWithAi(target, true)
         saveFolders((emptyFolders.filterNot { it.equals(old, true) } + target).filterNot { it == DEFAULT_FOLDER }.distinct())
         val now = System.currentTimeMillis()
         put(*notes.filter { it.folder.equals(old, true) }.map { it.copy(folder = target, updatedAt = now) }.toTypedArray())
@@ -417,31 +439,85 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         return passwordOk
     }
 
+    /** A single text file, or a ZIP with any number of them. */
     suspend fun importMarkdown(source: Path) = workingOpen {
         val imported = withContext(Dispatchers.IO) {
             if (source.name.endsWith(".zip", ignoreCase = true)) MarkdownFiles.readZip(source)
             else MarkdownFiles.Imported(
-                listOf(MarkdownFiles.parse(source.readText(), source.nameWithoutExtension)), emptyMap()
+                listOf(MarkdownFiles.parse(MarkdownFiles.decode(source.readBytes()), source.nameWithoutExtension))
             )
         }
-        // Importing the same file twice must not duplicate everything
-        fun same(a: Note, b: Note) = a.title == b.title && a.folder == b.folder && a.content.trim() == b.content.trim()
-        val fresh = imported.notes.filter { new -> notes.none { !it.trashed && same(it, new) } }.toMutableList()
+        // Importing the same file twice must not duplicate everything. Attachments get a new id each time.
+        fun identity(note: Note) = Triple(note.title, note.folder, note.attachments.fold(note.content.trim()) { text, file ->
+            text.replace("attachment://${file.id}", "attachment://${file.name}")
+        })
+        val present = notes.filterNot { it.trashed }.map(::identity).toSet()
+        val fresh = imported.notes.filter { identity(it) !in present }.toMutableList()
         val alreadyThere = notes.any { note ->
             !note.trashed && note.title == S.IMPORTED_ATTACHMENTS() &&
-                    note.attachments.map { it.name to it.size } == imported.looseFiles.map { it.key to it.value.size.toLong() }
+                    note.attachments.map { it.name to it.size } == imported.loose.map { it.name to it.size }
         }
-        if (imported.looseFiles.isNotEmpty() && !alreadyThere) {
+        if (imported.loose.isNotEmpty() && !alreadyThere) {
             // The Android ZIP does not say which note each attachment belongs to
-            val attachments = withContext(Dispatchers.IO) {
-                imported.looseFiles.map { (name, bytes) ->
-                    Attachment(newId(), name, bytes.size.toLong()).also { store.saveAttachment(it.id, bytes) }
-                }
-            }
-            fresh += Note(id = newId(), title = S.IMPORTED_ATTACHMENTS(), attachments = attachments)
+            fresh += Note(id = newId(), title = S.IMPORTED_ATTACHMENTS(), attachments = imported.loose)
         }
-        put(*fresh.toTypedArray())
-        message = S.IMPORT_DONE(fresh.size, 0)
+        val unread = withContext(Dispatchers.IO) {
+            MarkdownFiles.loadFiles(source, imported, fresh.flatMap { it.attachments }.distinct(), store::saveAttachment)
+        }
+        put(*fresh.map { it.copy(attachments = it.attachments - unread) }.toTypedArray())
+        val skipped = imported.skipped + unread.size
+        message = S.IMPORT_DONE(fresh.size, 0) + if (skipped > 0) ". " + S.IMPORT_SKIPPED(skipped) else ""
+    }
+
+    // ---- Reading by an AI
+
+    /** Opens or closes the door. Without it the app does not listen to anyone. */
+    fun allowAi(allowed: Boolean) {
+        message = null
+        try {
+            if (allowed) aiHost?.start() else aiHost?.stop()
+            changeSettings(settings.copy(ai = allowed))
+        } catch (e: Exception) {
+            message = S.OPERATION_FAILED(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    fun isSharedWithAi(folder: String): Boolean = folder.trim().lowercase() in aiAccess.folders
+
+    fun shareWithAi(folder: String, shared: Boolean) {
+        val key = folder.trim().lowercase()
+        saveAiAccess(aiAccess.copy(folders = if (shared) aiAccess.folders + key else aiAccess.folders - key))
+    }
+
+    private fun saveAiAccess(value: AiAccess) {
+        aiAccess = value
+        synchronized(queueLock) { pendingAiAccess = value }
+    }
+
+    /** Called from another thread. Only the search itself runs there, so that it does not freeze the window. */
+    fun answerAi(question: Question): Answer {
+        var open = false
+        var allNotes = emptyList<Note>()
+        var shared = emptySet<String>()
+        onInterface {
+            open = phase == Phase.OPEN && settings.ai
+            allNotes = notes
+            shared = aiAccess.folders
+        }
+        if (!open) return Answer(McpServer.LOCKED, isError = true)
+        val result = NoteTools.run(question.tool, question.arguments, allNotes) { it.folder.trim().lowercase() in shared }
+
+        var allowed = false
+        onInterface {
+            // It may have been locked, or the folder unticked, while searching
+            allowed = phase == Phase.OPEN && settings.ai && aiAccess.folders.containsAll(shared)
+            if (allowed && !result.isError) {
+                val client = question.client.filterNot { it.isISOControl() }.take(40)
+                val read = AiRead(System.currentTimeMillis(), client, question.tool, result.log.take(120))
+                saveAiAccess(aiAccess.copy(reads = (aiAccess.reads + read).takeLast(MAX_AI_READS)))
+            }
+        }
+        return if (allowed) Answer(result.text, result.isError) else Answer(McpServer.LOCKED, isError = true)
     }
 
     // ---- Saving
@@ -450,16 +526,19 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     fun flush(): Boolean = synchronized(writeLock) {
         val batch: Map<String, Note?>
         val folderList: List<String>?
+        val access: AiAccess?
         val attachments: Set<String>
         synchronized(queueLock) {
             batch = LinkedHashMap(pendingNotes).also { pendingNotes.clear() }
             folderList = pendingFolders.also { pendingFolders = null }
+            access = pendingAiAccess.also { pendingAiAccess = null }
             attachments = LinkedHashSet(pendingAttachmentDeletes).also { pendingAttachmentDeletes.clear() }
         }
         val failed = batch.filter { (id, note) ->
             runCatching { if (note == null) store.deleteNote(id) else store.saveNote(note) }.isFailure
         }
         val foldersFailed = folderList != null && runCatching { store.saveFolders(folderList) }.isFailure
+        val accessFailed = access != null && runCatching { store.saveAiAccess(access) }.isFailure
         // Attachments go last, once no saved note refers to them
         val attachmentsLeft = if (failed.isEmpty()) {
             attachments.filter { runCatching { store.deleteAttachment(it) }.isFailure }
@@ -469,9 +548,10 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
         synchronized(queueLock) {
             failed.forEach { (id, note) -> if (id !in pendingNotes) pendingNotes[id] = note }
             if (foldersFailed && pendingFolders == null) pendingFolders = folderList
+            if (accessFailed && pendingAiAccess == null) pendingAiAccess = access
             pendingAttachmentDeletes += attachmentsLeft
         }
-        saveFailed = failed.isNotEmpty() || foldersFailed
+        saveFailed = failed.isNotEmpty() || foldersFailed || accessFailed
         !saveFailed
     }
 
@@ -510,6 +590,7 @@ class AppState(private val store: VaultStore, private val settingsFile: Path) {
     }
 
     private companion object {
+        const val MAX_AI_READS = 100
         const val MAX_ATTACHMENT_BYTES = 100L * 1024 * 1024
     }
 }

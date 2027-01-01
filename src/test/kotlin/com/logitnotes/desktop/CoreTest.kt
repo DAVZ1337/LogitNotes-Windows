@@ -6,6 +6,7 @@ import com.logitnotes.desktop.core.MarkdownFiles
 import com.logitnotes.desktop.core.Note
 import com.logitnotes.desktop.core.VaultStore
 import com.logitnotes.desktop.core.newId
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.GeneralSecurityException
@@ -137,7 +138,7 @@ class CoreTest {
         assertEquals(listOf("Nota", "hola", "Trabajo"), listOf(parsed.title, parsed.content, parsed.folder))
         assertEquals(listOf("x", "y"), parsed.tags)
         assertEquals(60_000, parsed.updatedAt - parsed.createdAt)
-        assertEquals(setOf("foto.jpg"), imported.looseFiles.keys)
+        assertEquals(listOf("foto.jpg"), imported.loose.map { it.name })
     }
 
     @Test
@@ -145,5 +146,75 @@ class CoreTest {
         val zip = dir.resolve("out.zip")
         MarkdownFiles.writeZip(zip, listOf(note, note.copy(id = newId(), title = "TÍTULO"))) { ByteArray(0) }
         assertEquals(2, ZipFile(zip.toFile()).use { it.size() })
+    }
+
+    private fun zipOf(vararg files: Pair<String, ByteArray>, charset: Charset = Charsets.UTF_8): Path {
+        val zip = Files.createTempFile(dir, "import", ".zip")
+        ZipOutputStream(zip.outputStream(), charset).use { out ->
+            for ((name, bytes) in files) {
+                out.putNextEntry(ZipEntry(name))
+                out.write(bytes)
+            }
+        }
+        return zip
+    }
+
+    @Test
+    fun `reads every note of a zip made with other apps`() {
+        val imported = MarkdownFiles.readZip(
+            zipOf(
+                "Boveda/Ideas/uno.md" to "uno".toByteArray(),
+                "Boveda/Ideas/dos.TXT" to "dos".toByteArray(),
+                "Boveda\\Casa\\tres.markdown" to "tres".toByteArray(),
+                "cuatro.md" to "cuatro".toByteArray(),
+                "Boveda/.obsidian/plugin.md" to "no".toByteArray(),
+                "__MACOSX/Boveda/._uno.md" to "no".toByteArray()
+            )
+        )
+        assertEquals(
+            listOf("uno" to "Ideas", "dos" to "Ideas", "tres" to "Casa", "cuatro" to "General"),
+            imported.notes.map { it.title to it.folder }
+        )
+        assertTrue(imported.loose.isEmpty())
+        assertEquals(0, imported.skipped)
+    }
+
+    @Test
+    fun `reads accents in old zip names and in files that are not UTF-8`() {
+        val zip = zipOf(
+            "Música/Canción.txt" to "año".toByteArray(charset("windows-1252")),
+            "Música/Otra.txt" to byteArrayOf(-1, -2) + "señal".toByteArray(Charsets.UTF_16LE),
+            charset = charset("IBM850")
+        )
+        val notes = MarkdownFiles.readZip(zip).notes
+        assertEquals(listOf("Canción", "Otra"), notes.map { it.title })
+        assertEquals(listOf("Música", "Música"), notes.map { it.folder })
+        assertEquals(listOf("año", "señal"), notes.map { it.content })
+    }
+
+    @Test
+    fun `files in a zip are attached to the notes that use them`() {
+        val imported = MarkdownFiles.readZip(
+            zipOf(
+                "B/Notas/a.md" to "![x](../img/mi%20foto%20(2).png)\n![[otra.png|300]]\n[web](https://a.b/c.png)".toByteArray(),
+                "B/img/mi foto (2).png" to byteArrayOf(1),
+                "B/img/otra.png" to byteArrayOf(2, 2),
+                "B/suelto.pdf" to byteArrayOf(3)
+            )
+        )
+        val parsed = imported.notes.single()
+        val (photo, other) = parsed.attachments
+        assertEquals(listOf("mi foto (2).png", "otra.png"), listOf(photo.name, other.name))
+        assertEquals(
+            "![x](attachment://${photo.id})\n![otra.png](attachment://${other.id})\n[web](https://a.b/c.png)", parsed.content
+        )
+        assertEquals(listOf("suelto.pdf"), imported.loose.map { it.name })
+    }
+
+    @Test
+    fun `reads tag lists and does not take rules for metadata`() {
+        assertEquals(listOf("a", "b c"), MarkdownFiles.parse("---\ntags:\n  - a\n  - 'b c'\n---\nhola", "x").tags)
+        val text = "---\nprimero\n---\nsegundo"
+        assertEquals(text, MarkdownFiles.parse(text, "x").content)
     }
 }

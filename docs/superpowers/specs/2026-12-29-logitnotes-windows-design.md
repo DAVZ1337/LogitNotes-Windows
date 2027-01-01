@@ -24,7 +24,8 @@
 ## Formato en disco (`%APPDATA%\LogitNotes`)
 - `vault.json`: sal, iteraciones (PBKDF2-HMAC-SHA256, 600 000) y clave de datos envuelta.
 - `notes/<id>.enc`, `attachments/<id>.enc`, `folders.enc`: AES-256-GCM, `iv(12) + cifrado + tag(16)`. El tipo y el id van como datos autenticados.
-- `settings.json`: tema, idioma y minutos de bloqueo, sin cifrar.
+- `ai.enc`: carpetas que puede leer una IA y lo último que leyó, con el mismo cifrado.
+- `settings.json`: tema, idioma, minutos de bloqueo y si se permite una IA, sin cifrar.
 
 ## Formato `.logitbackup`
 `"LOGITBK1"` · iteraciones (int32 big endian) · sal (16) · iv (12) · AES-256-GCM de un ZIP, con `logitnotes-backup-1` como datos autenticados. El ZIP contiene `backup.json` (`notes`, `folders`) y `attachments/<id>`. La clave sale de la contraseña de la copia con PBKDF2-HMAC-SHA256.

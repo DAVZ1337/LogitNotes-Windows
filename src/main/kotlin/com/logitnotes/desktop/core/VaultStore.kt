@@ -36,6 +36,7 @@ class VaultStore(private val dir: Path) {
     private val notesDir = dir.resolve("notes")
     private val attachmentsDir = dir.resolve("attachments")
     private val foldersFile = dir.resolve("folders.enc")
+    private val aiFile = dir.resolve("ai.enc")
 
     @Volatile
     private var dataKey: SecretKey? = null
@@ -78,6 +79,7 @@ class VaultStore(private val dir: Path) {
             if (folder.exists()) folder.listDirectoryEntries("*.{enc,enc.tmp}").forEach { it.deleteIfExists() }
         }
         foldersFile.deleteIfExists()
+        aiFile.deleteIfExists()
         headerFile.deleteIfExists()
     }
 
@@ -145,6 +147,16 @@ class VaultStore(private val dir: Path) {
 
     fun saveFolders(folders: List<String>) =
         writeAtomically(foldersFile, Crypto.encrypt(key(), json.encodeToString(folders).toByteArray(), "folders"))
+
+    /** If it cannot be read, nothing is shared. */
+    fun loadAiAccess(): AiAccess =
+        if (!aiFile.exists()) AiAccess()
+        else runCatching {
+            json.decodeFromString<AiAccess>(Crypto.decrypt(key(), aiFile.readBytes(), "ai").decodeToString())
+        }.getOrDefault(AiAccess())
+
+    fun saveAiAccess(access: AiAccess) =
+        writeAtomically(aiFile, Crypto.encrypt(key(), json.encodeToString(access).toByteArray(), "ai"))
 
     fun saveAttachment(id: String, bytes: ByteArray) =
         writeAtomically(attachmentFile(id), Crypto.encrypt(key(), bytes, "attachment:$id"))
